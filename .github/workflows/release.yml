@@ -1,0 +1,78 @@
+name: Build and release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CL: /MP
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -B build -A x64 -DMV_BUILD_CHECK=ON -DMV_ORIGINAL_VOICES=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+      - run: cmake --build build --config Release --parallel --target Marleyverse001_VST3 MarleyverseCheck
+      - name: Check
+        run: |
+          exe=$(find build/MarleyverseCheck_artefacts/Release -name '*.exe' | head -1)
+          "$exe" shots
+      - name: Package
+        run: |
+          d=Marleyverse-001-Windows; mkdir -p $d/licenses
+          cp -R build/Marleyverse001_artefacts/Release/VST3/Marleyverse-001.vst3 $d/
+          cp LICENSE $d/; cp Assets/licenses/* $d/licenses/; cp install/INSTALAR-Windows.txt $d/INSTALAR.txt
+          7z a $d.zip $d
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: Marleyverse-001-Windows.zip
+          if-no-files-found: error
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv .tools && .tools/bin/pip install cmake ninja && echo "$PWD/.tools/bin" >> "$GITHUB_PATH"
+      - run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMV_BUILD_CHECK=ON -DMV_ORIGINAL_VOICES=ON "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+      - run: cmake --build build --target Marleyverse001_VST3 Marleyverse001_AU MarleyverseCheck
+      - name: Check
+        run: ./build/MarleyverseCheck_artefacts/Release/MarleyverseCheck shots
+      - name: Sign and package
+        run: |
+          d=Marleyverse-001-Mac; mkdir -p $d/licenses
+          ditto build/Marleyverse001_artefacts/Release/VST3/Marleyverse-001.vst3 $d/Marleyverse-001.vst3
+          ditto build/Marleyverse001_artefacts/Release/AU/Marleyverse-001.component $d/Marleyverse-001.component
+          for b in $d/Marleyverse-001.vst3 $d/Marleyverse-001.component; do
+            codesign --force --deep --sign - "$b"
+            codesign --verify --deep --strict "$b"
+            lipo "$b/Contents/MacOS/Marleyverse-001" -verify_arch arm64 x86_64
+          done
+          cp LICENSE $d/; cp Assets/licenses/* $d/licenses/; cp install/INSTALAR-Mac.txt $d/INSTALAR.txt
+          ditto -c -k --keepParent $d $d.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: Marleyverse-001-Mac.zip
+          if-no-files-found: error
+  release:
+    needs: [windows, mac]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" Marleyverse-001-Windows.zip Marleyverse-001-Mac.zip
+          --repo "$GITHUB_REPOSITORY" --draft --title "Marleyverse-001 ${GITHUB_REF_NAME#v}"
+          --notes "Windows (64 bits): Marleyverse-001-Windows.zip. Mac (Apple Silicon e Intel): Marleyverse-001-Mac.zip. As instruções de instalação estão em INSTALAR.txt, dentro de cada zip."

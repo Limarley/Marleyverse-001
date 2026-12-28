@@ -1,0 +1,11 @@
+MARLEYVERSE-001 0.1.0 para Windows (64 bits)
+
+1. Copie a pasta "Marleyverse-001.vst3" inteira para:
+   C:\Program Files\Common Files\VST3
+2. No Ableton Live: Settings > Plug-Ins. Ligue "Use VST3 Plug-In System Folders" e faça o rescan.
+3. Procure por Marleyverse-001 em Plug-Ins.
+
+Teclado do computador: A W S E D F... tocam notas, Z desce e X sobe uma oitava.
+Vem com 32 timbres originais. O botão Load abre bancos e timbres do DX7 em .syx.
+
+Código-fonte (AGPL-3.0): https://github.com/Limarley/Marleyverse-001

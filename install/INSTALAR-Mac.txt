@@ -1,0 +1,17 @@
+MARLEYVERSE-001 0.1.0 para Mac (Apple Silicon e Intel, macOS 11 ou mais novo)
+
+1. No Finder, menu Ir > Ir para a Pasta, abra: ~/Library/Audio/Plug-Ins
+2. Copie "Marleyverse-001.component" para a pasta Components
+   e "Marleyverse-001.vst3" para a pasta VST3. No Ableton Live, basta um dos dois.
+3. O plugin não é notarizado pela Apple, então o macOS pode bloqueá-lo.
+   Para liberar só estes dois arquivos, abra o Terminal e rode:
+
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Marleyverse-001.component
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Marleyverse-001.vst3
+
+4. No Ableton Live: Settings > Plug-Ins. Ligue "Use Audio Units v2" (ou as pastas VST3) e faça o rescan.
+
+Teclado do computador: A W S E D F... tocam notas, Z desce e X sobe uma oitava.
+Vem com 32 timbres originais. O botão Load abre bancos e timbres do DX7 em .syx.
+
+Código-fonte (AGPL-3.0): https://github.com/Limarley/Marleyverse-001
