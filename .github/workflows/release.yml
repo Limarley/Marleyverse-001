@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      CL: /MP
+      CL: -MP # dash form: Git Bash rewrites /MP as a path
     defaults:
       run:
         shell: bash
