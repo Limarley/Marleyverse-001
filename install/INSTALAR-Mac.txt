@@ -1,15 +1,38 @@
-MARLEYVERSE-001 0.1.0 para Mac (Apple Silicon e Intel, macOS 11 ou mais novo)
+MARLEYVERSE-001 0.1.1 para Mac (Apple Silicon e Intel, macOS 11 ou mais novo)
 
-1. No Finder, menu Ir > Ir para a Pasta, abra: ~/Library/Audio/Plug-Ins
-2. Copie "Marleyverse-001.component" para a pasta Components
-   e "Marleyverse-001.vst3" para a pasta VST3. No Ableton Live, basta um dos dois.
-3. O plugin não é notarizado pela Apple, então o macOS pode bloqueá-lo.
-   Para liberar só estes dois arquivos, abra o Terminal e rode:
+INSTALAR
+1. O plugin não é notarizado pela Apple, então o macOS pode bloqueá-lo.
+   Para liberar só estes arquivos, antes de copiar, abra o Terminal e rode
+   (se a pasta não estiver em Downloads, ajuste o caminho):
 
-   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Marleyverse-001.component
-   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Marleyverse-001.vst3
+   xattr -dr com.apple.quarantine ~/Downloads/Marleyverse-001-Mac
 
-4. No Ableton Live: Settings > Plug-Ins. Ligue "Use Audio Units v2" (ou as pastas VST3) e faça o rescan.
+2. No Finder, menu Ir > Ir para a Pasta, abra: /Library/Audio/Plug-Ins
+3. Copie "Marleyverse-001.vst3" para a pasta VST3. O Mac pede a sua senha.
+   Só para o Ableton Live, você pode usar "Marleyverse-001.component"
+   na pasta Components no lugar do VST3.
+
+FL STUDIO
+1. Options > Manage plugins > Find installed plugins.
+2. Adicione Marleyverse-001 pela lista de plugins.
+
+ABLETON LIVE
+1. Settings > Plug-Ins. Ligue "Use VST3 Plug-In System Folders"
+   (ou "Use Audio Units v2", se copiou o .component) e faça o rescan.
+2. Procure por Marleyverse-001 em Plug-Ins.
+
+UM ACORDE EM CADA PAD
+1. Abra a página Pads e clique num espaço com "+".
+2. Toque o acorde nas teclas e solte tudo.
+3. Quando aparecer "PRESS A PAD", bata no pad do controlador. Essa batida só ensina.
+4. Bata de novo: o acorde soa até você bater em outro pad, ou no mesmo para parar.
+   Com HOLD ligado, ele soa só enquanto o pad está apertado.
+
+Se os pads não chegarem ao plugin no FL Studio, veja nas configurações de MIDI se
+"Omni preview MIDI channel" usa o canal dos pads e desligue. Esta dica não foi testada.
+
+O plugin ainda não foi testado dentro do FL Studio. Se algo falhar, conte em:
+https://github.com/Limarley/Marleyverse-001/issues
 
 Teclado do computador: A W S E D F... tocam notas, Z desce e X sobe uma oitava.
 Vem com 32 timbres originais. O botão Load abre bancos e timbres do DX7 em .syx.

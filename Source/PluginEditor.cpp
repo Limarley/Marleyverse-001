@@ -71,7 +71,16 @@ void PadButton::paintButton (Graphics& g, bool over, bool)
     const bool on = getToggleState();
     const auto dish = r.reduced (3);
     g.setColour (on ? orange : Colour (0xff412c62).brighter (over ? 0.25f : 0.0f)); g.fillEllipse (dish);
-    g.setColour (on ? ink : Colours::white); g.setFont (label (14)); g.drawText (getButtonText(), r, Justification::centred);
+    g.setColour (on ? ink : Colours::white); g.setFont (label (14));
+    if (source.isEmpty()) { g.drawText (getButtonText(), r, Justification::centred); return; }
+    g.drawText (getButtonText(), r.withTrimmedBottom (16), Justification::centred);
+    g.setFont (screen (17)); g.setColour (on ? ink : mint); g.drawText (source, r.withTrimmedTop (22), Justification::centred);
+    g.setColour (learning ? red : mint.withAlpha (0.45f)); g.drawEllipse (dish.reduced (0.8f), learning ? 2.6f : 1.2f);
+}
+void PadButton::showSource (const String& text, bool waiting)
+{
+    if (text == source && waiting == learning) return;
+    source = text; learning = waiting; repaint();
 }
 
 //==============================================================================
@@ -273,6 +282,64 @@ struct MarleyverseEditor::Screen : public Component
 };
 
 //==============================================================================
+// A short name for the chord, or nothing if it is not a common one
+static String chordName (const std::vector<int>& notes)
+{
+    static const struct { int mask; const char* suffix; } shapes[] = {
+        { 0x091, "" }, { 0x089, "m" }, { 0x049, "dim" }, { 0x111, "aug" }, { 0x0A1, "sus4" }, { 0x085, "sus2" },
+        { 0x491, "7" }, { 0x891, "maj7" }, { 0x489, "m7" }, { 0x449, "m7b5" }, { 0x249, "dim7" }, { 0x291, "6" }, { 0x289, "m6" },
+        { 0x095, "add9" }, { 0x495, "9" }, { 0x895, "maj9" }, { 0x48D, "m9" } };
+    static const char* names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    for (int low : notes) // the lowest note is tried as the root first
+    {
+        const int root = low % 12;
+        int mask = 0; for (int n : notes) mask |= 1 << ((n - root + 120) % 12);
+        for (auto& s : shapes) if (s.mask == mask) return String (names[root]) + s.suffix;
+    }
+    return {};
+}
+
+struct MarleyverseEditor::PadsPage : public Component
+{
+    explicit PadsPage (MarleyverseProcessor& p) : proc (p) { setMouseCursor (MouseCursor::PointingHandCursor); }
+    Rectangle<int> box (int i) const { return { 14 + (i % 4) * 262, 4 + (i / 4) * 66, 254, 60 }; }
+    void paint (Graphics& g) override
+    {
+        for (int i = 0; i < MarleyverseProcessor::kNumSlots; ++i)
+        {
+            const auto r = box (i).toFloat();
+            const auto notes = proc.slotNotes (i);
+            const int trigger = proc.padMapping (MarleyverseProcessor::kNumPads + i);
+            const bool playing = proc.capturingSlot == i, waiting = proc.learningPad == MarleyverseProcessor::kNumPads + i;
+            g.setColour (ink.withAlpha (0.38f)); g.fillRoundedRectangle (r, 10);
+            if (playing || waiting) { g.setColour (red); g.drawRoundedRectangle (r.reduced (1.2f), 10, 2.4f); }
+            auto in = r.reduced (12, 5);
+            g.setColour (pink.withAlpha (0.8f)); g.setFont (screen (18)); g.drawText (String (i + 1).paddedLeft ('0', 2), in.removeFromLeft (28), Justification::topLeft);
+            if (playing || waiting) { g.setColour (cream); g.setFont (pixel (9)); g.drawText (playing ? "PLAY CHORD" : "PRESS PAD", r, Justification::centred); continue; }
+            if (notes.empty()) { g.setColour (Colours::white.withAlpha (0.35f)); g.setFont (label (20)); g.drawText ("+", r, Justification::centred); continue; }
+            StringArray spelled; for (int n : notes) spelled.add (MidiMessage::getMidiNoteName (n, true, true, 3));
+            const auto name = chordName (notes);
+            auto top = in.removeFromTop (27);
+            g.setColour (trigger < 0 ? orange : mint); g.setFont (screen (18)); g.drawText (trigger < 0 ? String ("no pad") : MarleyverseProcessor::sourceName (trigger), top.withTrimmedRight (18), Justification::centredRight);
+            g.setColour (cream); g.setFont (screen (28)); g.drawText (name.isEmpty() ? String (notes.size()) + " notes" : name, top.withTrimmedRight (80), Justification::centredLeft);
+            g.setColour (Colours::white.withAlpha (0.7f)); g.setFont (screen (16)); g.drawText (spelled.joinIntoString (" "), in, Justification::centredLeft);
+            g.setColour (Colours::white.withAlpha (0.55f)); g.setFont (label (12)); g.drawText ("x", r.withTrimmedLeft (r.getWidth() - 24).withHeight (22), Justification::centred);
+        }
+    }
+    void mouseDown (const MouseEvent& e) override
+    {
+        for (int i = 0; i < MarleyverseProcessor::kNumSlots; ++i)
+            if (const auto r = box (i); r.contains (e.getPosition()))
+            {
+                const bool onClear = e.x > r.getRight() - 24 && e.y < r.getY() + 22 && ! proc.slotNotes (i).empty();
+                if (onClear) { if (clear) clear (i); } else if (program) program (i);
+                return;
+            }
+    }
+    MarleyverseProcessor& proc; std::function<void (int)> program, clear;
+};
+
+//==============================================================================
 struct MarleyverseEditor::SoundsPage : public Component
 {
     explicit SoundsPage (MarleyverseProcessor& p) : proc (p), bank (p.currentBank()) { setMouseCursor (MouseCursor::PointingHandCursor); }
@@ -418,15 +485,27 @@ struct MarleyverseEditor::PlayPage : public Component
 };
 
 //==============================================================================
+struct TagButton : public Button
+{
+    explicit TagButton (const String& text) : Button (text) { setMouseCursor (MouseCursor::PointingHandCursor); }
+    void paintButton (Graphics& g, bool over, bool) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced (1); const bool on = getToggleState();
+        g.setColour (on ? red : Colour (0xff412c62).brighter (over ? 0.25f : 0.0f)); g.fillRoundedRectangle (r, 5);
+        g.setColour (Colours::white); g.setFont (pixel (9)); g.drawText (getButtonText(), r.translated (0.5f, 0.5f), Justification::centred);
+    }
+};
+
 struct MarleyverseEditor::Stage : public Component
 {
     Stage (MarleyverseEditor& ed, MarleyverseProcessor& p)
-        : proc (p), eye ([&p] { return p.outputMeter.load(); }), screen (p), sounds (p), operators (p), voice (p), play (p), keys (p.keyboard),
+        : proc (p), eye ([&p] { return p.outputMeter.load(); }), screen (p), sounds (p), operators (p), voice (p), play (p), pads (p), keys (p.keyboard),
           volume (p.state, "volume", "Volume", orange), voicing (p.state, "voicing", "Voicing", pink)
     {
         addAndMakeVisible (scene); addAndMakeVisible (eye); addAndMakeVisible (screen); addAndMakeVisible (keys); addAndMakeVisible (volume); addAndMakeVisible (voicing);
-        Component* pages[] = { &sounds, &operators, &voice, &play }; for (auto* c : pages) addChildComponent (c);
-        for (int i = 0; i < 4; ++i) { addAndMakeVisible (tabs[i]); tabs[i].onClick = [&ed, i] { ed.showPage (i); }; }
+        Component* pages[] = { &sounds, &operators, &voice, &play, &pads }; for (auto* c : pages) addChildComponent (c);
+        pads.program = [&ed] (int i) { ed.programSlot (i); }; pads.clear = [&ed] (int i) { ed.clearSlot (i); };
+        for (int i = 0; i < 5; ++i) { addAndMakeVisible (tabs[i]); tabs[i].onClick = [&ed, i] { ed.showPage (i); }; }
         for (auto* b : { &mono, &chord, &vintage, &init, &file }) addAndMakeVisible (b);
         for (auto* b : { &mono, &chord, &vintage }) b->setClickingTogglesState (true);
         links.push_back (std::make_unique<APVTS::ButtonAttachment> (p.state, "mono", mono));
@@ -439,13 +518,21 @@ struct MarleyverseEditor::Stage : public Component
         {
             addAndMakeVisible (types[i]); addAndMakeVisible (exts[i]); exts[i].setClickingTogglesState (true);
             links.push_back (std::make_unique<APVTS::ButtonAttachment> (p.state, extIds[i], exts[i]));
-            types[i].onClick = [this, i] // press a lit pad again to leave chord mode
+            exts[i].onClick = [&ed, i] { ed.learnPad (4 + i); };
+            types[i].onClick = [this, &ed, i] // press a lit pad again to leave chord mode
             {
+                if (midi.getToggleState()) { ed.learnPad (i); return; }
                 auto* on = proc.state.getParameter ("chord"); auto* type = proc.state.getParameter ("chordtype");
                 const bool same = on->getValue() > 0.5f && roundToInt (type->convertFrom0to1 (type->getValue())) == i;
                 type->setValueNotifyingHost (type->convertTo0to1 ((float) i)); on->setValueNotifyingHost (same ? 0.0f : 1.0f);
             };
         }
+        for (auto* b : { &midi, &hold }) { addAndMakeVisible (b); b->setClickingTogglesState (true); }
+        midi.setTooltip ("Give each chord pad a key or button of your MIDI controller");
+        hold.setTooltip ("From MIDI, pads act only while you hold them");
+        midi.onClick = [this, &ed] { ed.setMidiMode (midi.getToggleState()); };
+        hold.onClick = [this] { proc.padHold = hold.getToggleState(); };
+        hold.setVisible (false);
         setSize (kWidth, kHeight);
     }
     void paintOverChildren (Graphics& g) override
@@ -455,20 +542,22 @@ struct MarleyverseEditor::Stage : public Component
     void resized() override
     {
         scene.setBounds (getLocalBounds()); eye.setBounds (490, 14, 220, 116);
-        for (int i = 0; i < 4; ++i) tabs[i].setBounds (70 + i * 76, 182, 76, 66);
+        for (int i = 0; i < 5; ++i) tabs[i].setBounds (70 + i * 62, 182, 62, 66);
         screen.setBounds (392, 176, 416, 88);
         DotButton* right[] = { &mono, &chord, &vintage, &init, &file }; for (int i = 0; i < 5; ++i) right[i]->setBounds (822 + i * 62, 182, 62, 66);
-        for (Component* c : { (Component*) &sounds, (Component*) &operators, (Component*) &voice, (Component*) &play }) c->setBounds (70, 288, 1060, 270);
+        for (Component* c : { (Component*) &sounds, (Component*) &operators, (Component*) &voice, (Component*) &play, (Component*) &pads }) c->setBounds (70, 288, 1060, 270);
         for (int i = 0; i < 4; ++i) { types[i].setBounds (70 + i * 62, 610, 60, 66); exts[i].setBounds (70 + i * 62, 680, 60, 66); }
+        midi.setBounds (198, 584, 56, 22); hold.setBounds (258, 584, 56, 22);
         voicing.setBounds (328, 588, 92, 84); volume.setBounds (328, 674, 92, 84);
         keys.setBounds (440, 590, 690, 158); keys.setKeyWidth (690.0f / 36);
     }
     void paint (Graphics&) override {}
     MarleyverseProcessor& proc;
-    Scene scene; Eye eye; Screen screen; SoundsPage sounds; OperatorsPage operators; VoicePage voice; PlayPage play; Keys keys; Control volume, voicing;
-    DotButton tabs[4] { { "Sounds", orange }, { "Operators", orange }, { "Voice", orange }, { "Play", orange } };
+    Scene scene; Eye eye; Screen screen; SoundsPage sounds; OperatorsPage operators; VoicePage voice; PlayPage play; PadsPage pads; Keys keys; Control volume, voicing;
+    DotButton tabs[5] { { "Sounds", orange }, { "Operators", orange }, { "Voice", orange }, { "Play", orange }, { "Pads", orange } };
     DotButton mono { "Mono", red }, chord { "Chord", red }, vintage { "Vintage", red }, init { "Init", pink }, file { "Load", pink };
     PadButton types[4] { PadButton ("Dim"), PadButton ("Min"), PadButton ("Maj"), PadButton ("Sus") }, exts[4] { PadButton ("6"), PadButton ("m7"), PadButton ("M7"), PadButton ("9") };
+    TagButton midi { "MIDI" }, hold { "HOLD" };
     std::vector<std::unique_ptr<APVTS::ButtonAttachment>> links;
 };
 
@@ -487,7 +576,7 @@ MarleyverseEditor::MarleyverseEditor (MarleyverseProcessor& p) : AudioProcessorE
     setSize (1080, 720);
     startTimerHz (24);
 }
-MarleyverseEditor::~MarleyverseEditor() { stage = nullptr; setLookAndFeel (nullptr); }
+MarleyverseEditor::~MarleyverseEditor() { processor.learningPad = -1; processor.capturingSlot = -1; stage = nullptr; setLookAndFeel (nullptr); }
 
 void MarleyverseEditor::resized()
 {
@@ -495,11 +584,46 @@ void MarleyverseEditor::resized()
 }
 void MarleyverseEditor::showPage (int page)
 {
-    Component* pages[] = { &stage->sounds, &stage->operators, &stage->voice, &stage->play };
-    for (int i = 0; i < 4; ++i) { pages[i]->setVisible (i == page); stage->tabs[i].setToggleState (i == page, dontSendNotification); }
+    Component* pages[] = { &stage->sounds, &stage->operators, &stage->voice, &stage->play, &stage->pads };
+    for (int i = 0; i < 5; ++i) { pages[i]->setVisible (i == page); stage->tabs[i].setToggleState (i == page, dontSendNotification); }
+    stage->hold.setVisible (midiMode || page == 4); stage->hold.setToggleState (processor.padHold, dontSendNotification);
 }
 void MarleyverseEditor::selectOperator (int op) { stage->operators.select (op); }
 Keys& MarleyverseEditor::keys() { return stage->keys; }
+
+void MarleyverseEditor::setMidiMode (bool on)
+{
+    midiMode = on; processor.learningPad = -1; lastLearning = -1;
+    stage->midi.setToggleState (on, dontSendNotification);
+    stage->hold.setVisible (on || stage->pads.isVisible()); stage->hold.setToggleState (processor.padHold, dontSendNotification);
+    for (auto& b : stage->exts) b.setClickingTogglesState (! on);
+    showMessage (on ? "CLICK A PAD" : "", on ? 72 : 1);
+    timerCallback();
+}
+// Click a slot, play the chord, then press the pad that shall play it. Click again to stop.
+void MarleyverseEditor::programSlot (int slot)
+{
+    setMidiMode (false);
+    const bool busy = processor.capturingSlot == slot || processor.learningPad == MarleyverseProcessor::kNumPads + slot;
+    processor.capturingSlot = -1; processor.learningPad = -1; lastLearning = -1;
+    if (! busy) processor.startCapture (slot);
+    showMessage (busy ? "" : "PLAY A CHORD", busy ? 1 : 24 * 60);
+    timerCallback();
+}
+void MarleyverseEditor::clearSlot (int slot)
+{
+    processor.clearSlot (slot); lastLearning = -1; lastCapturing = -1;
+    showMessage ("CLEARED", 36);
+    stage->pads.repaint();
+}
+// In MIDI mode: the first click waits for a key or button, a second click clears the pad
+void MarleyverseEditor::learnPad (int pad)
+{
+    if (! midiMode) return;
+    if (processor.learningPad == pad) { processor.learningPad = -1; processor.setPadMapping (pad, -1); lastLearning = -1; showMessage ("CLEARED", 36); }
+    else { processor.learningPad = pad; lastLearning = pad; showMessage ("PRESS MIDI KEY", 24 * 60); }
+    timerCallback();
+}
 
 bool MarleyverseEditor::keyPressed (const KeyPress& k)
 {
@@ -529,7 +653,27 @@ void MarleyverseEditor::timerCallback()
     if (s.voice.isVisible()) s.voice.repaint (14, 12, 270, 244);
     if (s.sounds.isVisible()) { static thread_local int tick = 0; if (++tick % 6 == 0) s.sounds.repaint(); }
     const bool on = processor.state.getRawParameterValue ("chord")->load() > 0.5f; const int type = roundToInt (processor.state.getRawParameterValue ("chordtype")->load());
-    for (int i = 0; i < 4; ++i) { s.types[i].setToggleState (on && type == i, dontSendNotification); s.exts[i].setAlpha (on ? 1.0f : 0.55f); }
+    for (int i = 0; i < 4; ++i) { s.types[i].setToggleState (on && type == i, dontSendNotification); s.exts[i].setAlpha (on || midiMode ? 1.0f : 0.55f); }
+    const int learning = processor.learningPad, capturing = processor.capturingSlot;
+    if (lastCapturing >= 0 && capturing < 0 && learning >= MarleyverseProcessor::kNumPads) // chord recorded
+    {
+        lastLearning = learning; showMessage ("PRESS A PAD", 24 * 60);
+    }
+    lastCapturing = capturing;
+    if (s.pads.isVisible()) s.pads.repaint();
+    if (lastLearning >= MarleyverseProcessor::kNumPads && learning < 0)
+    {
+        showMessage ("SLOT " + String (lastLearning - MarleyverseProcessor::kNumPads + 1) + " = " + MarleyverseProcessor::sourceName (processor.padMapping (lastLearning)), 48);
+        lastLearning = -1;
+    }
+    if (lastLearning >= 0 && learning < 0)
+    {
+        auto& done = lastLearning < 4 ? s.types[lastLearning] : s.exts[lastLearning - 4];
+        showMessage (done.getButtonText().toUpperCase() + " = " + MarleyverseProcessor::sourceName (processor.padMapping (lastLearning)), 48);
+        lastLearning = -1;
+    }
+    for (int i = 0; i < MarleyverseProcessor::kNumPads; ++i)
+        (i < 4 ? s.types[i] : s.exts[i - 4]).showSource (midiMode ? (learning == i ? String ("...") : MarleyverseProcessor::sourceName (processor.padMapping (i))) : String(), learning == i);
 }
 
 void MarleyverseEditor::openFile()

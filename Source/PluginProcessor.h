@@ -9,7 +9,7 @@ namespace ids
     inline constexpr const char* sources[4] = { "wheel", "foot", "breath", "touch" };
 }
 
-class MarleyverseProcessor : public juce::AudioProcessor
+class MarleyverseProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     MarleyverseProcessor();
@@ -55,6 +55,22 @@ public:
     juce::MidiKeyboardState keyboard;
     int keyOctave = 0; // octave shift of the on-screen and computer keyboard, -3 to 3
 
+    // Chord pads played from MIDI. Pads: Dim, Min, Maj, Sus, 6, m7, M7, 9.
+    // A pad is mapped to -1 (nothing), 0-127 (a note) or 128-255 (a controller).
+    static constexpr int kNumPads = 8;
+    int padMapping (int pad) const { return padMap[(size_t) pad]; }
+    void setPadMapping (int pad, int source); // a source plays one pad only
+    std::atomic<int> learningPad { -1 };      // the next note or controller is given to this pad
+    // Chord slots: one controller pad each, playing a whole chord. They use triggers kNumPads and up.
+    static constexpr int kNumSlots = 16, kNumTriggers = kNumPads + kNumSlots, kSlotNotes = 8;
+    std::atomic<int> capturingSlot { -1 };    // records what is played into this slot
+    void startCapture (int slot);
+    std::vector<int> slotNotes (int slot) const;
+    void clearSlot (int slot);
+    std::atomic<bool> padHold { false };      // pads act only while pressed, instead of switching
+    static juce::String sourceName (int source);
+    void applyPads();                         // hands the pads' state to the host's parameters (message thread)
+
     // Meters read by the interface
     std::array<std::atomic<float>, 6> opMeter {};
     std::atomic<float> outputMeter { 0 };
@@ -63,6 +79,12 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     void handleMidi (const juce::MidiMessage&);
+    void timerCallback() override { applyPads(); }
+    void readPads (const juce::MidiBuffer&);
+    void pressPad (int pad, bool down, int velocity);
+    void releaseSlot (int slot);
+    void noteCaptured (int key, const int* notes, int count);
+    void keyReleased (int key);
     void chordOn (int root, int velocity);
     void chordOff (int root);
     dx7::Settings readSettings() const;
@@ -79,6 +101,25 @@ private:
 
     struct Chord { std::array<int, 8> notes {}; int count = 0; };
     std::array<Chord, 128> chords {};
+
+    // The audio thread's own chord settings, so a pad counts for the very next note.
+    // Order: chord on, type, 6, m7, M7, 9
+    std::array<int, 6> chordNow { 0, 2, 0, 0, 0, 0 };
+    std::array<std::atomic<int>, 6> chordOut {};
+    std::atomic<bool> chordChanged { false };
+    std::array<std::atomic<int>, kNumTriggers> padMap;
+    std::array<bool, kNumTriggers> padDown {};
+    struct PadEvent { int sample, pad; bool down; int velocity; };
+    std::array<std::array<std::atomic<int>, kSlotNotes>, kNumSlots> slots; // -1 = no note
+    struct Sounding { std::array<int, kSlotNotes> notes {}; int count = 0, source = -1; };
+    std::array<Sounding, kNumSlots> sounding {};
+    // capture, on the audio thread
+    std::array<bool, 128> captureKeys {};
+    std::array<int, kSlotNotes> captured {};
+    int numCaptured = 0, captureFor = -1;
+    std::array<PadEvent, 256> padEvents;
+    int numPadEvents = 0;
+    juce::MidiBuffer notPads;
 
     juce::String patchName;
     int bankIndex = 0, voiceIndex = 10;

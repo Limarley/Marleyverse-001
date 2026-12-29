@@ -29,6 +29,10 @@ class PadButton : public juce::Button
 public:
     explicit PadButton (const juce::String& text) : juce::Button (text) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
     void paintButton (juce::Graphics&, bool, bool) override;
+    void showSource (const juce::String& text, bool waiting); // MIDI mode; an empty text leaves it
+private:
+    juce::String source;
+    bool learning = false;
 };
 
 // Knob or switch bound to one parameter
@@ -82,6 +86,10 @@ public:
     void paint (juce::Graphics& g) override { g.fillAll (dream::deep); }
     void showPage (int);
     void selectOperator (int);
+    void setMidiMode (bool);
+    void learnPad (int);
+    void programSlot (int);
+    void clearSlot (int);
     bool keyPressed (const juce::KeyPress&) override;
     bool keyStateChanged (bool) override;
     void focusOfChildComponentChanged (FocusChangeType) override;
@@ -91,12 +99,14 @@ public:
     static constexpr int kWidth = 1200, kHeight = 800;
 
 private:
-    struct Stage; struct Screen; struct SoundsPage; struct OperatorsPage; struct VoicePage; struct PlayPage;
+    struct Stage; struct Screen; struct SoundsPage; struct OperatorsPage; struct VoicePage; struct PlayPage; struct PadsPage;
     void timerCallback() override;
     void openFile();
     void import (const juce::File&);
     void showMessage (const juce::String&, int ticks);
     int messageTicks = 0;
+    bool midiMode = false;
+    int lastLearning = -1, lastCapturing = -1;
 
     MarleyverseProcessor& processor;
     dream::Look look;

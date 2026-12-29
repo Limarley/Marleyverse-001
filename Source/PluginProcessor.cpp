@@ -110,6 +110,10 @@ MarleyverseProcessor::MarleyverseProcessor()
     for (auto* id : settingIds) globalValues[(size_t) n++] = state.getRawParameterValue (id);
     lastGlobals.fill (-9999.0f);
     patchName = voiceName (0, 10);
+    for (auto& m : padMap) m = -1;
+    for (auto& s : slots) for (auto& n : s) n = -1;
+    notPads.ensureSize (8192);
+    startTimerHz (60);
 }
 
 //==============================================================================
@@ -122,6 +126,8 @@ void MarleyverseProcessor::prepareToPlay (double sampleRate, int)
     lastGlobals.fill (-9999.0f);
     livePatch.fill (255);
     chords.fill ({});
+    padDown.fill (false);
+    sounding.fill ({});
 }
 
 bool MarleyverseProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -150,13 +156,26 @@ void MarleyverseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
-    keyboard.processNextMidiBuffer (midi, 0, n, true);
+    readPads (midi);
+    if (capturingSlot < 0) captureFor = -1; // a cancelled recording is forgotten
+    // a slot that lost its pad while sounding is let go
+    for (int i = 0; i < kNumSlots; ++i)
+        if (sounding[(size_t) i].count > 0 && (padMap[(size_t) (kNumPads + i)] != sounding[(size_t) i].source || (padHold && ! padDown[(size_t) (kNumPads + i)])))
+        {
+            releaseSlot (i);
+            padDown[(size_t) (kNumPads + i)] = false;
+        }
+    keyboard.processNextMidiBuffer (notPads, 0, n, true);
 
     // Follow parameter changes
     constexpr size_t numSettings = std::size (settingIds);
     bool changed = false;
     for (size_t i = 0; i < numSettings; ++i)
-        if (const float v = globalValues[i]->load(); v != lastGlobals[i]) { changed = changed || i > 0; lastGlobals[i] = v; }
+        if (const float v = globalValues[i]->load(); v != lastGlobals[i])
+        {
+            changed = changed || i > 0; lastGlobals[i] = v;
+            if (i >= 25 && i < 31) chordNow[i - 25] = juce::roundToInt (v);
+        }
     if (changed) engine.setSettings (readSettings());
 
     dx7::Patch p = livePatch;
@@ -167,15 +186,18 @@ void MarleyverseProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     gain.setTargetValue (juce::Decibels::decibelsToGain (globalValues[0]->load(), -48.0f) * 0.6f);
 
     auto* left = buffer.getWritePointer (0);
-    auto it = midi.cbegin();
+    auto it = notPads.cbegin();
+    int nextPad = 0;
     float peak = 0;
     for (int i = 0; i < n; ++i)
     {
-        for (; it != midi.cend() && (*it).samplePosition <= i; ++it) handleMidi ((*it).getMessage());
+        for (; nextPad < numPadEvents && padEvents[(size_t) nextPad].sample <= i; ++nextPad) pressPad (padEvents[(size_t) nextPad].pad, padEvents[(size_t) nextPad].down, padEvents[(size_t) nextPad].velocity);
+        for (; it != notPads.cend() && (*it).samplePosition <= i; ++it) handleMidi ((*it).getMessage());
         left[i] = resampler.next ([this] { return engine.renderSample(); }) * gain.getNextValue();
         peak = juce::jmax (peak, std::abs (left[i]));
     }
-    for (; it != midi.cend(); ++it) handleMidi ((*it).getMessage());
+    for (; nextPad < numPadEvents; ++nextPad) pressPad (padEvents[(size_t) nextPad].pad, padEvents[(size_t) nextPad].down, padEvents[(size_t) nextPad].velocity);
+    for (; it != notPads.cend(); ++it) handleMidi ((*it).getMessage());
     for (int c = 1; c < buffer.getNumChannels(); ++c) buffer.copyFrom (c, 0, buffer, 0, 0, n);
     midi.clear();
 
@@ -194,8 +216,162 @@ void MarleyverseProcessor::handleMidi (const juce::MidiMessage& m)
     else if (m.isController())
     {
         engine.controller (m.getControllerNumber(), m.getControllerValue());
-        if (m.isAllNotesOff() || m.isAllSoundOff()) chords.fill ({});
+        if (m.isAllNotesOff() || m.isAllSoundOff()) { chords.fill ({}); sounding.fill ({}); padDown.fill (false); }
     }
+}
+
+// Takes the notes and controllers that play pads out of the incoming MIDI
+void MarleyverseProcessor::readPads (const juce::MidiBuffer& midi)
+{
+    notPads.clear();
+    numPadEvents = 0;
+    for (const auto meta : midi)
+    {
+        const auto m = meta.getMessage();
+        const bool note = m.isNoteOnOrOff(), control = m.isController() && m.getControllerNumber() < 120;
+        if (note || control)
+        {
+            const int source = note ? m.getNoteNumber() : 128 + m.getControllerNumber();
+            const bool down = note ? m.isNoteOn() : m.getControllerValue() >= 64;
+            if (down)
+                if (const int learn = learningPad.exchange (-1); learn >= 0)
+                {
+                    setPadMapping (learn, source);
+                    padDown[(size_t) learn] = true; // this press only teaches
+                    continue;
+                }
+            int pad = 0;
+            while (pad < kNumTriggers && padMap[(size_t) pad] != source) ++pad;
+            if (pad < kNumTriggers)
+            {
+                if (numPadEvents < (int) padEvents.size()) padEvents[(size_t) numPadEvents++] = { meta.samplePosition, pad, down, note ? (int) m.getVelocity() : 100 };
+                if (! (note && ! down)) continue; // releases also go on, to end a note begun before it became a pad
+            }
+        }
+        notPads.addEvent (m, meta.samplePosition);
+    }
+}
+
+void MarleyverseProcessor::pressPad (int pad, bool down, int velocity)
+{
+    if (padDown[(size_t) pad] == down) return; // a knob or pedal repeats itself
+    padDown[(size_t) pad] = down;
+    if (pad >= kNumPads)
+    {
+        const int slot = pad - kNumPads;
+        if (padHold)
+        {
+            releaseSlot (slot);
+            if (! down) return;
+        }
+        else
+        {
+            // Controller pads send very short notes, so a tap leaves the chord ringing
+            // until another slot is tapped, or this one again
+            if (! down) return;
+            const bool ringing = sounding[(size_t) slot].count > 0;
+            for (int i = 0; i < kNumSlots; ++i) releaseSlot (i);
+            if (ringing) return;
+        }
+        auto& s = sounding[(size_t) slot];
+        s.source = padMap[(size_t) pad];
+        for (auto& n : slots[(size_t) slot])
+            if (const int note = n; note >= 0) { s.notes[(size_t) s.count++] = note; engine.noteOn (note, juce::jmax (1, velocity)); }
+        return;
+    }
+    auto& on = chordNow[0]; auto& type = chordNow[1];
+    if (padHold)
+    {
+        if (pad >= 4) chordNow[(size_t) pad - 2] = down;
+        else if (down) { on = 1; type = pad; }
+        else if (type == pad)
+        {
+            on = 0;
+            for (int i = 0; i < 4; ++i) if (padDown[(size_t) i]) { on = 1; type = i; }
+        }
+    }
+    else if (! down) return;
+    else if (pad >= 4) { auto& ext = chordNow[(size_t) pad - 2]; ext = ! ext; }
+    else if (on && type == pad) on = 0;
+    else { on = 1; type = pad; }
+
+    for (size_t i = 0; i < chordNow.size(); ++i) chordOut[i] = chordNow[i];
+    chordChanged = true;
+}
+
+void MarleyverseProcessor::releaseSlot (int slot)
+{
+    auto& s = sounding[(size_t) slot];
+    for (int i = 0; i < s.count; ++i) engine.noteOff (s.notes[(size_t) i]);
+    s.count = 0;
+}
+
+void MarleyverseProcessor::startCapture (int slot)
+{
+    learningPad = -1;
+    capturingSlot = slot;
+}
+
+// Gathers every note of the keys held together
+void MarleyverseProcessor::noteCaptured (int key, const int* notes, int count)
+{
+    const int slot = capturingSlot;
+    if (slot < 0) return;
+    if (captureFor != slot) { captureFor = slot; numCaptured = 0; captureKeys.fill (false); }
+    captureKeys[(size_t) key] = true;
+    for (int i = 0; i < count; ++i)
+        if (numCaptured < kSlotNotes && std::find (captured.begin(), captured.begin() + numCaptured, notes[i]) == captured.begin() + numCaptured)
+            captured[(size_t) numCaptured++] = notes[i];
+}
+
+// When the last key comes up the chord is stored, and the next pad pressed gets it
+void MarleyverseProcessor::keyReleased (int key)
+{
+    const int slot = capturingSlot;
+    if (slot < 0 || captureFor != slot || ! captureKeys[(size_t) key]) return;
+    captureKeys[(size_t) key] = false;
+    for (bool held : captureKeys) if (held) return;
+    std::sort (captured.begin(), captured.begin() + numCaptured);
+    for (int i = 0; i < kSlotNotes; ++i) slots[(size_t) slot][(size_t) i] = i < numCaptured ? captured[(size_t) i] : -1;
+    captureFor = -1;
+    learningPad = kNumPads + slot;
+    capturingSlot = -1;
+}
+
+std::vector<int> MarleyverseProcessor::slotNotes (int slot) const
+{
+    std::vector<int> out;
+    for (auto& n : slots[(size_t) slot]) if (n >= 0) out.push_back (n);
+    return out;
+}
+
+void MarleyverseProcessor::clearSlot (int slot)
+{
+    if (capturingSlot == slot) capturingSlot = -1;
+    if (learningPad == kNumPads + slot) learningPad = -1;
+    for (auto& n : slots[(size_t) slot]) n = -1;
+    setPadMapping (kNumPads + slot, -1);
+}
+
+void MarleyverseProcessor::applyPads()
+{
+    if (! chordChanged.exchange (false)) return;
+    for (size_t i = 0; i < chordOut.size(); ++i)
+        if (auto* param = state.getParameter (settingIds[25 + i]))
+            if (const float v = param->convertTo0to1 ((float) chordOut[i].load()); ! juce::approximatelyEqual (v, param->getValue()))
+                param->setValueNotifyingHost (v);
+}
+
+void MarleyverseProcessor::setPadMapping (int pad, int source)
+{
+    if (source >= 0) for (auto& m : padMap) if (m == source) m = -1;
+    padMap[(size_t) pad] = source;
+}
+
+juce::String MarleyverseProcessor::sourceName (int source)
+{
+    if (source < 0) return "--";
+    return source < 128 ? juce::MidiMessage::getMidiNoteName (source, true, true, 3) : "CC " + juce::String (source - 128);
 }
 
 // One key plays a chord: type (Dim, Min, Maj, Sus), added notes, then inversions
@@ -205,15 +381,15 @@ void MarleyverseProcessor::chordOn (int root, int velocity)
     if (c.count > 0) chordOff (root);
     c.count = 0;
     c.notes[(size_t) c.count++] = root;
-    if (globalValues[25]->load() > 0.5f)
+    if (chordNow[0] != 0)
     {
         static constexpr int triads[4][2] = { { 3, 6 }, { 3, 7 }, { 4, 7 }, { 5, 7 } };
-        const auto& t = triads[juce::jlimit (0, 3, juce::roundToInt (globalValues[26]->load()))];
+        const auto& t = triads[juce::jlimit (0, 3, chordNow[1])];
         c.notes[(size_t) c.count++] = root + t[0];
         c.notes[(size_t) c.count++] = root + t[1];
         static constexpr int added[4] = { 9, 10, 11, 14 };
         for (size_t i = 0; i < 4; ++i)
-            if (globalValues[27 + i]->load() > 0.5f) c.notes[(size_t) c.count++] = root + added[i];
+            if (chordNow[2 + i] != 0) c.notes[(size_t) c.count++] = root + added[i];
 
         const int voicing = juce::roundToInt (globalValues[31]->load());
         for (int i = 0; i < std::abs (voicing); ++i)
@@ -229,6 +405,7 @@ void MarleyverseProcessor::chordOn (int root, int velocity)
         while (note < 0) note += 12;
         engine.noteOn (note, velocity);
     }
+    noteCaptured (root, c.notes.data(), c.count);
 }
 
 void MarleyverseProcessor::chordOff (int root)
@@ -236,6 +413,7 @@ void MarleyverseProcessor::chordOff (int root)
     auto& c = chords[(size_t) root];
     for (int i = 0; i < c.count; ++i) engine.noteOff (c.notes[(size_t) i]);
     c.count = 0;
+    keyReleased (root);
 }
 
 //==============================================================================
@@ -331,6 +509,16 @@ void MarleyverseProcessor::getStateInformation (juce::MemoryBlock& dest)
     tree.setProperty ("bank", bankIndex, nullptr);
     tree.setProperty ("voice", voiceIndex, nullptr);
     tree.setProperty ("octave", keyOctave, nullptr);
+    juce::StringArray pads; for (auto& m : padMap) pads.add (juce::String (m.load()));
+    tree.setProperty ("pads", pads.joinIntoString (" "), nullptr);
+    tree.setProperty ("padHold", padHold.load(), nullptr);
+    juce::StringArray chordText;
+    for (int i = 0; i < kNumSlots; ++i)
+    {
+        juce::StringArray notes; for (int n : slotNotes (i)) notes.add (juce::String (n));
+        chordText.add (notes.joinIntoString (","));
+    }
+    tree.setProperty ("slots", chordText.joinIntoString (";"), nullptr);
     if (hasUserBank()) tree.setProperty ("userBank", userBank.toBase64Encoding(), nullptr);
     if (auto xml = tree.createXml()) copyXmlToBinary (*xml, dest);
 }
@@ -347,6 +535,15 @@ void MarleyverseProcessor::setStateInformation (const void* data, int size)
     bankIndex = juce::jlimit (0, hasUserBank() ? kUserBank : kUserBank - 1, (int) tree.getProperty ("bank", 0));
     voiceIndex = juce::jlimit (0, 31, (int) tree.getProperty ("voice", 10));
     keyOctave = juce::jlimit (-3, 3, (int) tree.getProperty ("octave", 0));
+    const auto pads = juce::StringArray::fromTokens (tree.getProperty ("pads").toString(), " ", "");
+    const auto chordText = juce::StringArray::fromTokens (tree.getProperty ("slots").toString(), ";", "");
+    for (int i = 0; i < kNumSlots; ++i)
+    {
+        const auto notes = juce::StringArray::fromTokens (i < chordText.size() ? chordText[i] : juce::String(), ",", "");
+        for (int k = 0; k < kSlotNotes; ++k) slots[(size_t) i][(size_t) k] = k < notes.size() && notes[k].isNotEmpty() ? juce::jlimit (0, 127, notes[k].getIntValue()) : -1;
+    }
+    for (int i = 0; i < kNumTriggers; ++i) setPadMapping (i, i < pads.size() ? juce::jlimit (-1, 255, pads[i].getIntValue()) : -1);
+    padHold = (bool) tree.getProperty ("padHold", false);
     state.replaceState (tree);
     cutVoices = true;
 }

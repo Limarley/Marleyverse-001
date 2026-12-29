@@ -75,4 +75,4 @@ jobs:
         run: >
           gh release create "$GITHUB_REF_NAME" Marleyverse-001-Windows.zip Marleyverse-001-Mac.zip
           --repo "$GITHUB_REPOSITORY" --draft --title "Marleyverse-001 ${GITHUB_REF_NAME#v}"
-          --notes "Windows (64 bits): Marleyverse-001-Windows.zip. Mac (Apple Silicon e Intel): Marleyverse-001-Mac.zip. As instruções de instalação estão em INSTALAR.txt, dentro de cada zip."
+          --notes "Para FL Studio e Ableton Live. Windows (64 bits): Marleyverse-001-Windows.zip. Mac (Apple Silicon e Intel): Marleyverse-001-Mac.zip. As instruções para os dois programas estão em INSTALAR.txt, dentro de cada zip. Novidades: página Pads, com um acorde inteiro em cada pad do controlador MIDI, e botões de acorde programáveis por MIDI. O plugin ainda não foi testado dentro do FL Studio."

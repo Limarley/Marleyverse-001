@@ -2,12 +2,18 @@
 
 A six-operator FM synthesizer (VST3, AU, standalone) that recreates the Yamaha DX7, with a dreamcore interface
 and a chord section inspired by the Orchid ORC-N20. It comes with 32 original voices, and
-`.syx` banks and single voices can be loaded.
+`.syx` banks and single voices can be loaded. On the Pads page, each pad of a MIDI controller can play a whole chord.
 
 ## Download
 
 Windows (64-bit) and Mac (Apple Silicon and Intel): see [Releases](https://github.com/Limarley/Marleyverse-001/releases/latest).
 Installation steps, in Portuguese, are in [install](install) and in each zip.
+
+- **FL Studio**: copy `Marleyverse-001.vst3` to the system VST3 folder (`C:\Program Files\Common Files\VST3` on Windows,
+  `/Library/Audio/Plug-Ins/VST3` on Mac), then Options > Manage plugins > Find installed plugins, and add it from the plugin list.
+  Not yet tested inside FL Studio.
+- **Ableton Live**: copy the VST3 to the same folder (on Mac the AU also works), then turn on the matching plug-in source in
+  Settings > Plug-Ins and rescan.
 
 ## Build on macOS
 

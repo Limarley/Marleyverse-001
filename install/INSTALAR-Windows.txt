@@ -1,9 +1,29 @@
-MARLEYVERSE-001 0.1.0 para Windows (64 bits)
+MARLEYVERSE-001 0.1.1 para Windows (64 bits)
 
-1. Copie a pasta "Marleyverse-001.vst3" inteira para:
+INSTALAR
+Copie a pasta "Marleyverse-001.vst3" inteira para:
    C:\Program Files\Common Files\VST3
-2. No Ableton Live: Settings > Plug-Ins. Ligue "Use VST3 Plug-In System Folders" e faça o rescan.
-3. Procure por Marleyverse-001 em Plug-Ins.
+
+FL STUDIO
+1. Options > Manage plugins > Find installed plugins.
+2. Adicione Marleyverse-001 pela lista de plugins.
+
+ABLETON LIVE
+1. Settings > Plug-Ins. Ligue "Use VST3 Plug-In System Folders" e faça o rescan.
+2. Procure por Marleyverse-001 em Plug-Ins.
+
+UM ACORDE EM CADA PAD
+1. Abra a página Pads e clique num espaço com "+".
+2. Toque o acorde nas teclas e solte tudo.
+3. Quando aparecer "PRESS A PAD", bata no pad do controlador. Essa batida só ensina.
+4. Bata de novo: o acorde soa até você bater em outro pad, ou no mesmo para parar.
+   Com HOLD ligado, ele soa só enquanto o pad está apertado.
+
+Se os pads não chegarem ao plugin no FL Studio, veja nas configurações de MIDI se
+"Omni preview MIDI channel" usa o canal dos pads e desligue. Esta dica não foi testada.
+
+O plugin ainda não foi testado dentro do FL Studio. Se algo falhar, conte em:
+https://github.com/Limarley/Marleyverse-001/issues
 
 Teclado do computador: A W S E D F... tocam notas, Z desce e X sobe uma oitava.
 Vem com 32 timbres originais. O botão Load abre bancos e timbres do DX7 em .syx.
