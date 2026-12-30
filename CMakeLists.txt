@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
-project(Marleyverse001 VERSION 0.1.1 LANGUAGES C CXX)
+project(Marleyverse001 VERSION 0.1.2 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
@@ -39,7 +39,7 @@ juce_add_binary_data(MarleyverseAssets SOURCES
   Assets/VT323-Regular.ttf Assets/Poppins-Medium.ttf Assets/PressStart2P-Regular.ttf)
 
 set(MV_SOURCES Source/Dx7Engine.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/DreamScene.cpp)
-set(MV_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
+set(MV_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_USE_WINDOWS_MEDIA_FORMAT=0)
 option(MV_ORIGINAL_VOICES "Use the 32 original voices even if FactoryVoices.h is present" OFF)
 if(MV_ORIGINAL_VOICES)
   list(APPEND MV_DEFS MV_ORIGINAL_VOICES=1)

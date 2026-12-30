@@ -9,6 +9,9 @@ and a chord section inspired by the Orchid ORC-N20. It comes with 32 original vo
 Windows (64-bit) and Mac (Apple Silicon and Intel): see [Releases](https://github.com/Limarley/Marleyverse-001/releases/latest).
 Installation steps, in Portuguese, are in [install](install) and in each zip.
 
+On Windows, the easiest way is `Marleyverse-001-Windows-Instalar.exe`. It is not signed, so SmartScreen may ask to confirm.
+To install by hand:
+
 - **FL Studio**: copy `Marleyverse-001.vst3` to the system VST3 folder (`C:\Program Files\Common Files\VST3` on Windows,
   `/Library/Audio/Plug-Ins/VST3` on Mac), then Options > Manage plugins > Find installed plugins, and add it from the plugin list.
   Not yet tested inside FL Studio.

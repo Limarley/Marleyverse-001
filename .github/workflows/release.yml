@@ -28,10 +28,43 @@ jobs:
           cp -R build/Marleyverse001_artefacts/Release/VST3/Marleyverse-001.vst3 $d/
           cp LICENSE $d/; cp Assets/licenses/* $d/licenses/; cp install/INSTALAR-Windows.txt $d/INSTALAR.txt
           7z a $d.zip $d
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(Marleyverse001 VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\Marleyverse-001-Windows" "/O$PWD" install\windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Install it and test the installed plug-in
+        shell: pwsh
+        run: |
+          $bundle = "$env:CommonProgramFiles\VST3\Marleyverse-001.vst3"
+          if (Test-Path $bundle) { throw "already installed" }
+          $p = Start-Process .\Marleyverse-001-Windows-Instalar.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=setup.log' -Wait -PassThru
+          if ($p.ExitCode) { Get-Content setup.log; exit $p.ExitCode }
+          Get-ChildItem $bundle -Recurse -File | ForEach-Object FullName
+          $built = Get-FileHash "Marleyverse-001-Windows\Marleyverse-001.vst3\Contents\x86_64-win\Marleyverse-001.vst3"
+          $there = Get-FileHash "$bundle\Contents\x86_64-win\Marleyverse-001.vst3"
+          if ($built.Hash -ne $there.Hash) { throw "installed file differs" }
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
+          if ((Get-FileHash pluginval.zip).Hash -ne 'C08E61CE3B96DB41636F8EC7E76F4C7E2C13EBDAC7FA1B5A1F52B4F32EC715AB') { throw "unexpected pluginval" }
+          Expand-Archive pluginval.zip pluginval
+          $p = Start-Process pluginval\pluginval.exe "--strictness-level 5 --timeout-ms 300000 --validate `"$bundle`"" -Wait -PassThru -NoNewWindow -RedirectStandardOutput pluginval.log -RedirectStandardError pluginval.err
+          Get-Content pluginval.log, pluginval.err
+          "pluginval exit $($p.ExitCode)"
+          if ($p.ExitCode) { exit 1 }
+          if (-not (Select-String -Path pluginval.log -Pattern 'SUCCESS' -Quiet)) { throw "pluginval did not report success" }
+          $p = Start-Process "$env:ProgramFiles\Marleyverse-001\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait -PassThru
+          for ($i = 0; $i -lt 30 -and (Test-Path $bundle); $i++) { Start-Sleep 1 }
+          if (Test-Path $bundle) { throw "uninstaller left the plug-in behind" }
+          "uninstall ok"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: Marleyverse-001-Windows.zip
+          path: |
+            Marleyverse-001-Windows.zip
+            Marleyverse-001-Windows-Instalar.exe
           if-no-files-found: error
   mac:
     runs-on: macos-latest
@@ -73,6 +106,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "$GITHUB_REF_NAME" Marleyverse-001-Windows.zip Marleyverse-001-Mac.zip
+          gh release create "$GITHUB_REF_NAME" Marleyverse-001-Windows-Instalar.exe Marleyverse-001-Windows.zip Marleyverse-001-Mac.zip
           --repo "$GITHUB_REPOSITORY" --draft --title "Marleyverse-001 ${GITHUB_REF_NAME#v}"
-          --notes "Para FL Studio e Ableton Live. Windows (64 bits): Marleyverse-001-Windows.zip. Mac (Apple Silicon e Intel): Marleyverse-001-Mac.zip. As instruções para os dois programas estão em INSTALAR.txt, dentro de cada zip. Novidades: página Pads, com um acorde inteiro em cada pad do controlador MIDI, e botões de acorde programáveis por MIDI. O plugin ainda não foi testado dentro do FL Studio."
+          --notes "Para FL Studio e Ableton Live. Windows 10 ou mais novo (64 bits): baixe e abra Marleyverse-001-Windows-Instalar.exe. Se o Windows avisar, clique em Mais informações e depois em Executar assim mesmo. O zip do Windows é para copiar à mão. Mac (Apple Silicon e Intel): Marleyverse-001-Mac.zip. As instruções para os dois programas estão em INSTALAR.txt, dentro de cada zip. Novidade: instalador para Windows. O plugin ainda não foi testado dentro do FL Studio."

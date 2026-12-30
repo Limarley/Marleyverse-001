@@ -1,4 +1,4 @@
-MARLEYVERSE-001 0.1.1 para Mac (Apple Silicon e Intel, macOS 11 ou mais novo)
+MARLEYVERSE-001 0.1.2 para Mac (Apple Silicon e Intel, macOS 11 ou mais novo)
 
 INSTALAR
 1. O plugin não é notarizado pela Apple, então o macOS pode bloqueá-lo.

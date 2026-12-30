@@ -1,8 +1,20 @@
-MARLEYVERSE-001 0.1.1 para Windows (64 bits)
+MARLEYVERSE-001 0.1.2 para Windows (64 bits)
 
-INSTALAR
-Copie a pasta "Marleyverse-001.vst3" inteira para:
+INSTALAR (jeito fácil)
+1. Feche o Ableton Live ou o FL Studio.
+2. Baixe e abra Marleyverse-001-Windows-Instalar.exe:
+   https://github.com/Limarley/Marleyverse-001/releases/latest
+3. Se aparecer "O Windows protegeu o computador", clique em "Mais informações" e
+   depois em "Executar assim mesmo". O aviso aparece porque o instalador não tem assinatura paga.
+4. Siga até o fim e abra o seu programa de música.
+
+INSTALAR (à mão)
+1. Clique no zip com o botão direito e escolha "Extrair tudo".
+2. Copie a pasta "Marleyverse-001.vst3" inteira, sem abrir, para:
    C:\Program Files\Common Files\VST3
+   Se a pasta VST3 não existir, crie.
+
+Precisa de Windows 10 ou mais novo, de 64 bits.
 
 FL STUDIO
 1. Options > Manage plugins > Find installed plugins.
