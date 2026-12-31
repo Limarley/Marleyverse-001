@@ -10,6 +10,7 @@ Windows (64-bit) and Mac (Apple Silicon and Intel): see [Releases](https://githu
 Installation steps, in Portuguese, are in [install](install) and in each zip.
 
 On Windows, the easiest way is `Marleyverse-001-Windows-Instalar.exe`. It is not signed, so SmartScreen may ask to confirm.
+On Mac, use `Marleyverse-001-Mac-Instalar.pkg`. It is not notarised: after the first warning, allow it in System Settings > Privacy & Security.
 To install by hand:
 
 - **FL Studio**: copy `Marleyverse-001.vst3` to the system VST3 folder (`C:\Program Files\Common Files\VST3` on Windows,

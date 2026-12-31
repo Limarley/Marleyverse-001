@@ -88,10 +88,38 @@ jobs:
           done
           cp LICENSE $d/; cp Assets/licenses/* $d/licenses/; cp install/INSTALAR-Mac.txt $d/INSTALAR.txt
           ditto -c -k --keepParent $d $d.zip
+      - name: Build the installer
+        run: |
+          version=$(sed -n 's/^project(Marleyverse001 VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          install/mac/build-pkg.sh Marleyverse-001-Mac "$version" Marleyverse-001-Mac-Instalar.pkg
+      - name: Install it and test the installed plug-ins
+        run: |
+          p=/Library/Audio/Plug-Ins; vst=$p/VST3/Marleyverse-001.vst3; au=$p/Components/Marleyverse-001.component
+          for b in "$vst" "$au"; do [ ! -e "$b" ]; done
+          sudo installer -pkg Marleyverse-001-Mac-Instalar.pkg -target / -verboseR
+          sudo installer -pkg Marleyverse-001-Mac-Instalar.pkg -target / # again, over itself
+          for b in "$vst" "$au"; do
+            codesign --verify --deep --strict "$b"
+            diff -r "Marleyverse-001-Mac/$(basename "$b")" "$b"
+            if xattr -r "$b" | grep quarantine; then exit 1; fi
+            ls -ld "$b"
+          done
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Mv01 Mrly | tee auval.log; grep -q 'AU VALIDATION SUCCEEDED' auval.log
+          curl -sfLO https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+          echo "3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f  pluginval_macOS.zip" | shasum -a 256 -c
+          ditto -x -k pluginval_macOS.zip .
+          for b in "$vst" "$au"; do
+            ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --timeout-ms 300000 --validate "$b" | tee pluginval.log
+            grep -q '^SUCCESS' pluginval.log
+            echo "pluginval ok: $b"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: mac
-          path: Marleyverse-001-Mac.zip
+          path: |
+            Marleyverse-001-Mac.zip
+            Marleyverse-001-Mac-Instalar.pkg
           if-no-files-found: error
   release:
     needs: [windows, mac]
@@ -106,6 +134,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "$GITHUB_REF_NAME" Marleyverse-001-Windows-Instalar.exe Marleyverse-001-Windows.zip Marleyverse-001-Mac.zip
+          gh release create "$GITHUB_REF_NAME" Marleyverse-001-Windows-Instalar.exe Marleyverse-001-Mac-Instalar.pkg Marleyverse-001-Windows.zip Marleyverse-001-Mac.zip
           --repo "$GITHUB_REPOSITORY" --draft --title "Marleyverse-001 ${GITHUB_REF_NAME#v}"
-          --notes "Para FL Studio e Ableton Live. Windows 10 ou mais novo (64 bits): baixe e abra Marleyverse-001-Windows-Instalar.exe. Se o Windows avisar, clique em Mais informações e depois em Executar assim mesmo. O zip do Windows é para copiar à mão. Mac (Apple Silicon e Intel): Marleyverse-001-Mac.zip. As instruções para os dois programas estão em INSTALAR.txt, dentro de cada zip. Novidade: instalador para Windows. O plugin ainda não foi testado dentro do FL Studio."
+          --notes "Para FL Studio e Ableton Live. Windows 10 ou mais novo (64 bits): baixe e abra Marleyverse-001-Windows-Instalar.exe. Se o Windows avisar, clique em Mais informações e depois em Executar assim mesmo. Mac (Apple Silicon e Intel, macOS 11 ou mais novo): baixe e abra Marleyverse-001-Mac-Instalar.pkg. Se o macOS bloquear, abra Ajustes do Sistema > Privacidade e Segurança e clique em Abrir Mesmo Assim. Os zips são para copiar à mão. As instruções para os dois programas estão em INSTALAR.txt, dentro de cada zip. Novidade: instalador para Mac. O plugin ainda não foi testado dentro do FL Studio."

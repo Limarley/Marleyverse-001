@@ -1,6 +1,15 @@
-MARLEYVERSE-001 0.1.2 para Mac (Apple Silicon e Intel, macOS 11 ou mais novo)
+MARLEYVERSE-001 0.1.3 para Mac (Apple Silicon e Intel, macOS 11 ou mais novo)
 
-INSTALAR
+INSTALAR (jeito fácil)
+1. Feche o Ableton Live ou o FL Studio.
+2. Baixe e abra Marleyverse-001-Mac-Instalar.pkg:
+   https://github.com/Limarley/Marleyverse-001/releases/latest
+3. O macOS vai avisar que não conseguiu verificar o arquivo, porque ele não é notarizado
+   pela Apple. Feche o aviso e abra Ajustes do Sistema > Privacidade e Segurança.
+   Role até o fim, clique em "Abrir Mesmo Assim" e confirme.
+4. Siga até o fim. O Mac pede a sua senha.
+
+INSTALAR (à mão)
 1. O plugin não é notarizado pela Apple, então o macOS pode bloqueá-lo.
    Para liberar só estes arquivos, antes de copiar, abra o Terminal e rode
    (se a pasta não estiver em Downloads, ajuste o caminho):

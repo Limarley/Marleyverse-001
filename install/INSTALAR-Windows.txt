@@ -1,4 +1,4 @@
-MARLEYVERSE-001 0.1.2 para Windows (64 bits)
+MARLEYVERSE-001 0.1.3 para Windows (64 bits)
 
 INSTALAR (jeito fácil)
 1. Feche o Ableton Live ou o FL Studio.
